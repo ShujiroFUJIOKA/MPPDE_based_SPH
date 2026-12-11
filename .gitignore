@@ -1,3 +1,8 @@
 bin/
+<<<<<<< HEAD
 obj/
 include/
+=======
+include/
+obj/
+>>>>>>> 3a7162c (gitignore)
