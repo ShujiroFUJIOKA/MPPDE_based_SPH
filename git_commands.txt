@@ -1,0 +1,213 @@
+========================================
+Gitでよく使うコマンド集
+========================================
+
+■ 1. 状態・履歴の確認
+----------------------------------------
+
+現在の状態を確認
+git status
+
+ローカルブランチの一覧
+git branch
+
+リモートを含むブランチの一覧
+git branch -a
+
+コミット履歴を表示
+git log --oneline
+
+ブランチの分岐も含めて履歴を表示
+git log --oneline --graph --decorate --all
+
+変更内容を確認
+git diff
+
+ステージした変更内容を確認
+git diff --staged
+
+
+■ 2. 変更をコミットする
+----------------------------------------
+
+変更したファイルをステージする
+git add ファイル名
+
+変更をすべてステージする
+git add .
+
+コミットする
+git commit -m "変更内容の説明"
+
+直前のコミットメッセージを修正する
+git commit --amend -m "新しいメッセージ"
+
+
+■ 3. ブランチの作成・切り替え・削除
+----------------------------------------
+
+ブランチ一覧
+git branch
+
+新しいブランチを作成
+git branch ブランチ名
+
+新しいブランチを作成して切り替える
+git switch -c ブランチ名
+
+既存ブランチに切り替える
+git switch ブランチ名
+
+ローカルブランチを削除（マージ済み）
+git branch -d ブランチ名
+
+ローカルブランチを強制削除
+git branch -D ブランチ名
+
+GitHub上のブランチを削除
+git push origin --delete ブランチ名
+
+
+■ 4. GitHubとの同期
+----------------------------------------
+
+リモートリポジトリの登録先を確認
+git remote -v
+
+リモートの最新情報を取得
+git fetch origin
+
+すべてのリモートの最新情報を取得
+git fetch --all --prune
+
+GitHubのmainを取り込む
+git pull origin main
+
+ローカルブランチをGitHubへ送る
+git push origin ブランチ名
+
+新しいブランチを初めてGitHubへ送る
+git push -u origin ブランチ名
+
+
+■ 5. ブランチの統合
+----------------------------------------
+
+mainに切り替える
+git switch main
+
+mainの最新状態を取得
+git pull origin main
+
+作業ブランチをmainにマージする
+git merge ブランチ名
+
+作業ブランチをmainの最新コミットの上に並べ直す
+git rebase main
+
+
+■ 6. 変更の取り消し・一時退避
+----------------------------------------
+
+ステージ前の変更を取り消す
+git restore ファイル名
+
+ステージしたファイルをステージから外す
+git restore --staged ファイル名
+
+作業中の変更を一時退避する
+git stash
+
+退避した変更を戻す
+git stash pop
+
+注意：
+git restoreやgit reset --hardは変更内容を失う
+可能性があるので，実行前に確認すること。
+
+
+■ 7. 普段の開発作業の流れ
+----------------------------------------
+
+【1】mainに移動
+git switch main
+
+【2】GitHubの最新状態を取得
+git pull origin main
+
+【3】作業用ブランチを作成
+git switch -c feature/機能名
+
+【4】ファイルを編集した後，変更を登録
+git add .
+
+【5】コミット
+git commit -m "変更内容"
+
+【6】GitHubへ送信
+git push -u origin feature/機能名
+
+【7】GitHubでPull Requestを作成
+レビュー後，mainへマージする
+
+【8】マージ後，ローカルmainを更新
+git switch main
+git pull origin main
+
+【9】不要になったブランチを削除
+git branch -d feature/機能名
+git push origin --delete feature/機能名
+
+
+■ 8. 困ったときの確認コマンド
+----------------------------------------
+
+現在のブランチと変更状態
+git status
+
+ブランチごとの追跡先と進み具合
+git branch -vv
+
+リモートリポジトリの登録先
+git remote -v
+
+全ブランチのコミット履歴
+git log --oneline --graph --decorate --all -20
+
+リモートの最新情報を取得
+git fetch --all --prune
+
+
+■ 9. Gitの基本用語
+----------------------------------------
+
+main：
+統合済みの安定したコードを置くブランチ
+
+feature/...：
+機能追加や修正など，作業ごとに作るブランチ
+
+commit：
+ローカルに変更履歴を記録する
+
+push：
+ローカルのコミットをGitHubへ送る
+
+pull：
+GitHubの変更を取得して現在のブランチへ統合する
+
+fetch：
+GitHubの情報を取得する（現在のブランチには統合しない）
+
+merge：
+別のブランチの変更を統合する
+
+rebase：
+コミットの履歴を別の基点に並べ直す
+
+
+========================================
+重要：
+コマンドを実行する前に，
+git status で現在の状態を確認する習慣をつける．
+========================================
