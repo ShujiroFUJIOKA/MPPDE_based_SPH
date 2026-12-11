@@ -1,0 +1,138 @@
+# ============================================================
+# KSPの監視・出力
+# ============================================================
+
+# -ksp_monitor
+#   各反復で、PETScが収束判定に使用している残差ノルムを表示
+
+# -ksp_monitor_true_residual
+#   各反復で真の残差 ||b-Ax|| と、KSP内部の残差を表示
+
+# -all_ksp_monitor
+#   内部KSPを含むすべてのKSPの残差を表示
+#   将来のfieldsplitやマルチグリッドで有用
+
+# -ksp_converged_reason
+#   各KSPSolve終了時に、収束・発散理由と反復回数を表示
+
+# -ksp_converged_reason ::failed
+#   発散・未収束の場合だけ、理由と反復回数を表示
+
+# -ksp_converged_rate
+#   求解終了時に収束率を表示
+
+# -ksp_monitor_singular_value
+#   各反復で最大・最小特異値の推定値を表示
+#   行列の悪条件性を調べる用途。計算負荷は増える
+
+# -ksp_monitor_solution
+#   各反復の解ベクトルを出力
+#   粒子数が多い場合は出力量が非常に大きくなる
+
+# -ksp_view
+#   実際に使用されたKSP、PC、許容誤差などを表示
+
+# ============================================================
+# 未収束時の処理
+# ============================================================
+
+# -ksp_error_if_not_converged
+#   KSPが収束しなかった場合、PETScエラーとして停止
+
+# -ksp_error_if_not_converged false
+#   未収束でもプログラムを停止しない
+
+# ============================================================
+# 収束判定
+# ============================================================
+
+# -ksp_rtol 1.0e-8
+#   相対残差許容値
+
+# -ksp_atol 1.0e-12
+#   絶対残差許容値
+
+# -ksp_divtol 1.0e4
+#   初期残差に対して残差がこの倍率まで増加したら発散判定
+
+# -ksp_max_it 1000
+#   最大反復回数
+
+# -ksp_min_it 1
+#   最小反復回数
+
+# -ksp_norm_type preconditioned
+#   前処理付き残差を収束判定に使用
+
+# -ksp_norm_type unpreconditioned
+#   前処理前の残差を収束判定に使用
+
+# -ksp_norm_type natural
+#   KSP固有のnatural normを使用
+
+# -ksp_norm_type none
+#   残差ノルムを計算しない
+#   通常の収束判定ができなくなるため、固定反復など特殊用途向け
+
+# ============================================================
+# KSPの種類
+# ============================================================
+
+# -ksp_type bcgs
+#   BiCGStab。非対称行列向け
+
+# -ksp_type gmres
+#   GMRES。非対称行列で比較的安定
+
+# -ksp_type fgmres
+#   Flexible GMRES
+#   反復中に前処理が変化する場合や入れ子前処理向け
+
+# -ksp_type cg
+#   CG。対称正定値行列向け
+
+# -ksp_type minres
+#   MINRES。対称な不定値行列向け
+
+# -ksp_type preonly
+#   KSP反復をせず、前処理を1回だけ適用
+#   LUなどを直接ソルバーとして使う場合に使用
+
+# -ksp_gmres_restart 50
+#   GMRESのリスタート間隔
+#   -ksp_type gmresの場合のみ有効
+
+# ============================================================
+# 前処理
+# ============================================================
+
+# -pc_type none
+#   前処理なし
+
+# -pc_type jacobi
+#   点Jacobi。行列の対角成分を使用
+
+# -pc_type bjacobi
+#   MPIランクごとのブロックJacobi
+
+# -pc_type ilu
+#   不完全LU分解
+#   基本的には逐次行列向け
+
+# -pc_factor_levels 0
+#   ILU(k)のフィルレベル
+#   0ならILU(0)、1ならILU(1)
+
+# -pc_type lu
+#   LU直接法
+#   主に小規模・1 MPIランクの検証用
+
+# -pc_type gamg
+#   PETScの代数的マルチグリッド
+
+# -pc_type hypre
+#   hypreの前処理を使用
+#   PETScがhypre付きで構築されている場合のみ
+
+# -pc_hypre_type boomeramg
+#   hypreのBoomerAMGを使用
