@@ -1,0 +1,76 @@
+#!/bin/sh
+#PJM -L rscgrp=a-pj24003138
+#PJM -L vnode-core=60
+#PJM -L elapse=168:00:00
+#PJM -j
+
+module load intel
+module load impl
+module load petsc
+module list
+
+export OMP_NUM_THREADS=60
+export OMP_PLACES=cores
+export OMP_PROC_BIND=spread
+
+# oneMKLを使用する処理では最大60スレッドを許可
+export MKL_NUM_THREADS=60
+
+echo "OMP_NUM_THREADS=${OMP_NUM_THREADS}"
+echo "OMP_PLACES=${OMP_PLACES}"
+echo "OMP_PROC_BIND=${OMP_PROC_BIND}"
+echo "MKL_NUM_THREADS=${MKL_NUM_THREADS}"
+
+../../bin/isph \
+  -ksp_type bcgs \
+  -pc_type gamg \
+  -pc_gamg_threshold 0.05 \
+  -mg_levels_ksp_type chebyshev \
+  -mg_levels_pc_type jacobi \
+  -ksp_rtol 1.0e-6 \
+  -ksp_converged_reason \
+  -ksp_error_if_not_converged true \
+  -ppe_pc_rebuild_interval 1000 \
+  -ppe_pc_rebuild_iter_threshold 10 \
+  -ppe_timing_interval 100 \
+  -log_view :petsc_log.dat \
+  > log.dat
+
+# ../../bin/isph \
+#   -ksp_type bcgs \
+#   -pc_type jacobi \
+#   -ksp_rtol 1.0e-6 \
+#   -ksp_converged_reason \
+#   -ksp_error_if_not_converged true \
+#   -ppe_pc_rebuild_interval 100 \
+#   -ppe_pc_rebuild_iter_threshold 10 \
+#   -ppe_timing_interval 100 \
+#   -log_view :petsc_log.dat \
+#   > log.dat
+
+  # -ksp_view \
+  # -mat_view \
+# #!/bin/sh
+# #PJM -L rscgrp=a-pj24003138
+# #PJM -L vnode-core=60
+# #PJM -L elapse=168:00:00
+# #PJM -j
+
+# module load intel
+# module load impl
+# module load petsc
+
+# export OMP_NUM_THREADS=60
+# echo "OMP_NUM_THREADS="$OMP_NUM_THREADS
+# ./isph  -ksp_type bcgs \
+#         -pc_type  jacobi\
+#         -omp_num_threads 60\
+#         -ksp_converged_reason \
+#         -ksp_error_if_not_converged > log.dat
+
+# # ==== default ==========================
+# #   -ksp_type bcgs \
+# #   -pc_type jacobi \
+# #   -ksp_rtol 1.0e-10 \
+# #   -ksp_initial_guess_nonzero true
+
