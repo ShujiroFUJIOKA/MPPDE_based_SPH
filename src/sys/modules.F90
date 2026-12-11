@@ -120,9 +120,12 @@ end module glb_ary
 
 module glb_scr
   implicit none 
+  ! 時間離散化：0はISPH，1はVMSPH．
+  integer, parameter :: METHOD_ISPH = 0, METHOD_VMSPH = 1
   ! 粒子移動方式：0はEuler，1はALE．
   integer, parameter :: FRAME_EULER = 0, FRAME_ALE = 1
-  integer            :: frame_type = FRAME_EULER
+  integer            :: method
+  integer            :: frame_type
   logical            :: CAVITY, KARMAN, TGV, B_STEP
   logical            :: moving_monitor, PCT, mppde_switch
   integer , save     :: pattern_karman
