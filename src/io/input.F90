@@ -11,7 +11,7 @@ subroutine input0
   character(len=256) :: err_msg
 
   namelist/input     /irflug, ndim, EP, dx, dt, end_time, kwrite
-  namelist/framework /frame_type, PCT, mppde_switch
+  namelist/framework /method, frame_type, PCT, mppde_switch
   namelist/simulation/CAVITY, KARMAN, TGV, B_STEP
   namelist/mppde_param/alpha_h,monitor_max
   namelist/mmpde_param/alpha_h,monitor_max  ! 旧入力形式との互換性
@@ -19,6 +19,7 @@ subroutine input0
   ndim = 2
   frame_type = -1
   PCT   = .false.
+  method = -1
   mppde_switch = .false.
   CAVITY       = .false.
   KARMAN       = .false.
@@ -30,6 +31,9 @@ subroutine input0
 
   rewind(rf1); read(rf1, nml=framework , iostat=ios)
   if (ios /= 0)then ; write(*,*) 'Error reading namelist /framework/'; stop;  endif
+
+  if (method /= FRAME_EULER .and. method /= FRAME_ALE) &
+    error stop "Invalid or missing method (0=ISPH, 1=VM-SPH)"
 
   if (frame_type /= FRAME_EULER .and. frame_type /= FRAME_ALE) &
     error stop "Invalid or missing frame_type (0=Euler, 1=ALE)"
