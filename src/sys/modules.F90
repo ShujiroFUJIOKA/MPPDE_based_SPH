@@ -64,10 +64,21 @@ module glb_ary
 
   real(8), allocatable , save :: densn(:)  ! 密度
 
+  real(8), allocatable , save :: tau_1(:)  ! vms1
+  real(8), allocatable , save :: tau_2(:)  ! vms2
+  integer, allocatable , save :: min_id(:)    ! 
+
   real(8), allocatable , save :: acc_visc(:,:)
 
   real(8), allocatable , save :: rhs_ppe  (:), work_ppe  (:), mat_diag  (:), mat_coef  (:,:)  ! PPE右辺・作業配列とPPE/MPPDE共用係数行列
   real(8), allocatable , save :: rhs_mppde(:), sol_mppde(:), sol_mppde_old(:), sol_mppde_old2(:), hii_w(:), hij_w(:,:)  ! MPPDE用
+  ! VM-SPH: particle-wise dense blocks (row, column, neighbor, particle).
+  real(8), allocatable, save :: work_vmsph(:,:), rhs_vmsph(:,:), source_vmsph(:,:)
+  real(8), allocatable, save :: mat_diag_vmsph(:,:,:), mat_coef_vmsph(:,:,:,:)
+  ! VM-SPH-only stencil, including the reference-particle neighbors.
+  integer, allocatable, save :: numt_vmsph(:), kpart_vmsph(:,:), donor_vmsph(:)
+  real(8), allocatable, save :: sol_vmsph(:,:), sol_vmsph_old(:,:), sol_vmsph_old2(:,:)
+  real(8), allocatable, save :: hii_vmsph(:,:,:) ! inverse diagonal blocks
   real(8), allocatable , save :: acc_pres(:,:) 
 
   real(8), allocatable , save :: vel_ref(:)
@@ -111,6 +122,12 @@ module glb_ary
   real(8), allocatable , save  ::  cgv_w(:), cgt_w(:), cgpd_w(:)
   real(8), allocatable , save  :: cgs_w(:), cgsd_w(:)
 
+  real(8), allocatable , save :: cgd_vmsph(:,:), cgp_vmsph(:,:), cgq_vmsph(:,:), cgr_vmsph(:,:), cgw_vmsph(:,:)
+  real(8), allocatable , save :: zerone_vmsph(:,:)
+  real(8), allocatable , save :: cgr0_vmsph(:,:)
+  real(8), allocatable , save :: cgv_vmsph(:,:), cgt_vmsph(:,:), cgpd_vmsph(:,:)
+  real(8), allocatable , save :: cgs_vmsph(:,:), cgsd_vmsph(:,:)
+
   real(8), save               :: xyz_max(3), xyz_min(3)
 
   real(8), allocatable , save :: div_v(:)
@@ -148,6 +165,7 @@ module glb_scr
   real(8) , parameter:: vic     = 1.2d0
 
   integer, save      :: ndim
+  integer, save      :: ndof
   integer, save      :: n_basis
 
   integer , save     :: n_particle, n_particle_input  ! 全粒子数

@@ -94,8 +94,35 @@ subroutine allocate_a
   allocate  ( sol_mppde_old  (ndim*n_particle)     )
   allocate  ( sol_mppde_old2 (ndim*n_particle)     )
   allocate  ( zerone_w(ndim*n_particle) )
+  ndof = ndim + 1
+  allocate  (mat_diag_vmsph(ndof,ndof,n_particle) )
+  allocate  (mat_coef_vmsph(ndof,ndof,max_neighbor,n_particle) )
+  allocate  ( work_vmsph    (ndof,n_particle)     )
+
+  allocate  ( source_vmsph(ndof,n_particle) )
+  allocate  ( rhs_vmsph   (ndof,n_particle) )  
+  allocate  ( cgd_vmsph   (ndof,n_particle) )  
+  allocate  ( cgp_vmsph   (ndof,n_particle) )  
+  allocate  ( cgq_vmsph   (ndof,n_particle) )  
+  allocate  ( cgr_vmsph   (ndof,n_particle) )  
+  allocate  ( cgw_vmsph   (ndof,n_particle) )  
+  allocate  ( cgr0_vmsph  (ndof,n_particle))
+  allocate  ( cgv_vmsph   (ndof,n_particle))
+  allocate  ( cgt_vmsph   (ndof,n_particle))
+  allocate  ( cgpd_vmsph  (ndof,n_particle))
+  allocate  ( cgs_vmsph   (ndof,n_particle))
+  allocate  ( cgsd_vmsph  (ndof,n_particle))
+  allocate  ( hii_vmsph   (ndof,ndof,n_particle) )
+  allocate  ( sol_vmsph  (ndof,n_particle)     )
+  allocate  ( sol_vmsph_old  (ndof,n_particle)     )
+  allocate  ( sol_vmsph_old2 (ndof,n_particle)     )
+  allocate  ( zerone_vmsph(ndof,n_particle) )
+
 
   allocate  ( densn (n_particle) )
+  allocate  ( tau_1 (n_particle) )
+  allocate  ( tau_2 (n_particle) )
+  allocate  ( min_id(n_particle) )
   allocate  ( acc_visc (3,n_particle) )
   allocate  ( p     (n_particle) )
   allocate  (p_old(n_particle))
@@ -132,6 +159,10 @@ subroutine allocate_a
   acc_body = 0.d0; p=0.d0
   densn=0.d0
   work_ppe=0.d0
+  work_vmsph=0.d0; rhs_vmsph=0.d0; source_vmsph=0.d0
+  mat_diag_vmsph=0.d0; mat_coef_vmsph=0.d0; hii_vmsph=0.d0
+  sol_vmsph=0.d0; sol_vmsph_old=0.d0; sol_vmsph_old2=0.d0
+  tau_1=0.d0; tau_2=0.d0
   xyz_comp=0.d0
   xyz_phys=0.d0
   xyz_ref=0.d0

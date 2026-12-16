@@ -12,8 +12,6 @@ module list
 export OMP_NUM_THREADS=60
 export OMP_PLACES=cores
 export OMP_PROC_BIND=spread
-
-# oneMKLを使用する処理では最大60スレッドを許可
 export MKL_NUM_THREADS=60
 
 echo "OMP_NUM_THREADS=${OMP_NUM_THREADS}"
@@ -21,18 +19,82 @@ echo "OMP_PLACES=${OMP_PLACES}"
 echo "OMP_PROC_BIND=${OMP_PROC_BIND}"
 echo "MKL_NUM_THREADS=${MKL_NUM_THREADS}"
 
-# PETScのPPEソルバー設定：BiCGSTAB + GAMG
-../../bin/isph \
-  -ksp_type bcgs \
-  -pc_type gamg \
-  -pc_gamg_threshold 0.05 \
-  -mg_levels_ksp_type chebyshev \
-  -mg_levels_pc_type jacobi \
-  -ksp_rtol 1.0e-6 \
-  -ksp_converged_reason \
-  -ksp_error_if_not_converged true \
-  -ppe_pc_rebuild_interval 1000 \
-  -ppe_pc_rebuild_iter_threshold 10 \
-  -ppe_timing_interval 100 \
+# petsc or own. All options belong to the matching prefix.
+PPE_SOLVER=petsc
+MPPDE_SOLVER=petsc
+VMSPH_SOLVER=petsc
+
+# These option strings contain no shell metacharacters or paths with spaces.
+# Intentionally split them into individual arguments at launch.
+PPE_OPTIONS="
+  -ppe_use_shell_operator true
+  -ppe_ksp_type bcgs
+  -ppe_pc_type gamg
+  -ppe_pc_gamg_threshold 0.08
+  -ppe_mg_levels_ksp_type chebyshev
+  -ppe_mg_levels_pc_type jacobi
+  -ppe_ksp_rtol 1.0e-6
+  -ppe_ksp_pc_side right
+  -ppe_ksp_converged_reason
+  -ppe_ksp_error_if_not_converged true
+  -ppe_pc_rebuild_interval 1000
+  -ppe_pc_rebuild_iter_threshold 20
+  -ppe_timing_interval 100
+"
+
+# Start with per-component Jacobi; GAMG is an optional comparison.
+# MPPDE_OPTIONS="
+#   -mppde_ksp_type bcgs
+#   -mppde_pc_type jacobi
+#   -mppde_ksp_pc_side right
+#   -mppde_ksp_rtol 1.0e-6
+#   -mppde_ksp_converged_reason
+#   -mppde_ksp_error_if_not_converged true
+#   -mppde_pc_rebuild_interval 1
+#   -mppde_pc_rebuild_iter_threshold 20
+#   -mppde_timing_interval 100
+# "
+MPPDE_OPTIONS="
+  -mppde_use_shell_operator true
+  -mppde_ksp_type bcgs
+  -mppde_pc_type gamg
+  -mppde_pc_gamg_threshold 0.08
+  -mppde_mg_levels_ksp_type chebyshev
+  -mppde_mg_levels_pc_type jacobi
+  -mppde_ksp_rtol 1.0e-6
+  -mppde_ksp_pc_side right
+  -mppde_ksp_converged_reason
+  -mppde_ksp_error_if_not_converged true
+  -mppde_pc_rebuild_interval 1000
+  -mppde_pc_rebuild_iter_threshold 20
+  -mppde_timing_interval 100
+"
+
+
+VMSPH_OPTIONS="
+  -vmsph_ksp_type preonly
+  -vmsph_pc_type lu
+  -vmsph_pc_factor_mat_solver_type mumps
+  -vmsph_ksp_rtol 1.0e-6
+  -vmsph_ksp_atol 1.0e-6
+  -vmsph_ksp_converged_reason
+  -vmsph_ksp_error_if_not_converged true
+  -vmsph_timing_interval 1
+"
+VMSPH_TOP_PRESSURE_BC=false
+
+# Avoid unused-option warnings for explicitly selected own solvers.
+[ "$PPE_SOLVER" = petsc ] || PPE_OPTIONS=""
+[ "$MPPDE_SOLVER" = petsc ] || MPPDE_OPTIONS=""
+[ "$VMSPH_SOLVER" = petsc ] || VMSPH_OPTIONS=""
+
+ISPH_BIN=${ISPH_BIN:-../../../../../MPPDE_based_SPH/bin/isph}
+
+"$ISPH_BIN" \
+  -ppe_solver "$PPE_SOLVER" \
+  -mppde_solver "$MPPDE_SOLVER" \
+  -vmsph_solver "$VMSPH_SOLVER" \
+  -vmsph_top_pressure_bc "$VMSPH_TOP_PRESSURE_BC" \
+  $PPE_OPTIONS $MPPDE_OPTIONS $VMSPH_OPTIONS \
   -log_view :petsc_log.dat \
-  > log.dat
+  > log.dat 2>&1

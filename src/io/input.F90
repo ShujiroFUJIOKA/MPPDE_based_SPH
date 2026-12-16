@@ -54,8 +54,11 @@ subroutine input0
   else
     n_basis=9
   endif
+  ndof = ndim+1
   
   h_length     = 1.2d0*dx
+  h_kernel     = h_length
+  r_s          = h_length
   nstep   = int((end_time+1.d-10)  / dt)
 
 write(*,*) "irflug=", irflug

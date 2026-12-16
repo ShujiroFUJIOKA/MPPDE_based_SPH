@@ -12,7 +12,7 @@ LDFLAGS =
 
 CPP = -fpp $(DDIMENSION) $(DCASE) $(DWALL_BC) $(DFRAME)
 
-INCLUDE = -I ./include
+INCLUDE = -I ./include $(PETSC_FC_INCLUDES)
 MOD_DIR = -module ./include
 
 BIN_DIR      = ./bin
@@ -52,6 +52,7 @@ math.F90                       \
 inverse.F90                    \
 lssph.F90                      \
 geo_mg.F90                     \
+petsc_solver.F90               \
 solve_poisson_own.F90          \
 solve_poisson.F90              \
 sub_output_vtk.F90             \
@@ -63,15 +64,18 @@ calc_monitor.F90               \
 calc_ale_vel.F90               \
 lim_ale_vel.F90                \
 calc_advection_terms.F90       \
+set_tau_vms.F90                \
 predictor.F90                  \
 assemble_ppe.F90               \
+assemble_vmsph.F90             \
+solve_vmsph.F90                \
 solve_ppe.F90                  \
 calc_pressure_gradient.F90     \
 corrector.F90                  \
-update_particle_position.F90   \
+update_particle_position.F90  \
 iccg.F90                       \
 bcgstb.F90                     \
-bcgstb_w.F90                    \
+bcgstb_w.F90                   \
 ct_define_cavity.F90           \
 ct_define_karman.F90           \
 ct_define_bstep.F90            \
@@ -82,6 +86,7 @@ measure_bstep.F90              \
 measure_karman.F90             \
 input.F90                      \
 flopen.F90                     \
+simulation.F90                 \
 main.F90
 
 OBJS = $(addprefix $(OBJ_DIR)/, $(SRC_LIST:.F90=.o))
@@ -102,3 +107,4 @@ clean:
 
 .PHONY: all clean
 .PRECIOUS: $(OBJ_DIR)/%.o
+.NOTPARALLEL:

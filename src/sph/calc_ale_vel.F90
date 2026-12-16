@@ -1,9 +1,13 @@
 ! MPPDEによるALE粒子移動速度の計算
 module mod_sph_calc_ale_vel
+  use mod_petsc_solver, only: petsc_particle_solver, select_solver, &
+       solve_particle_system, destroy_particle_solver
   implicit none
-  
+  type(petsc_particle_solver), save :: mppde_petsc
+  character(len=16), save :: mppde_backend = ""
+  logical, save :: stats_open = .false.
   private
-  public :: calc_ale_vel
+  public :: calc_ale_vel, finalize_mppde_solver
   contains
 
 subroutine calc_ale_vel(nst)
@@ -23,6 +27,9 @@ subroutine calc_ale_vel(nst)
   integer :: i, iter, ist, ien
   integer :: flag_mppde
   integer :: flag_switch
+  real(8), allocatable :: x_petsc(:,:), b_petsc(:,:)
+  real(8) :: skip_tol
+  logical :: skipped
 
 
   flag_mppde = 0
@@ -60,19 +67,37 @@ subroutine calc_ale_vel(nst)
 ! MPPDEの求解
 ! ==========================================================
 
-  call bicgstab_w( &
-        n_particle, n_particle, ndim*n_particle, &
-        rhs_mppde, sol_mppde, &
-        mat_diag, mat_coef, &
-        numt, kpart, max_neighbor, &
-        cgr_w, cgr0_w, &
-        cgp_w, cgv_w, &
-        cgt_w, cgpd_w, &
-        cgs_w, cgsd_w, &
-        zerone_w, mppde_row_type, &
-        iter, nsurf, num_iter,flag_mppde,flag_switch )
+  if (mppde_backend == '') call select_solver('mppde_',mppde_backend)
+  if (mppde_backend == 'own') then
+    call bicgstab_w( &
+          n_particle, n_particle, ndim*n_particle, &
+          rhs_mppde, sol_mppde, &
+          mat_diag, mat_coef, &
+          numt, kpart, max_neighbor, &
+          cgr_w, cgr0_w, &
+          cgp_w, cgv_w, &
+          cgt_w, cgpd_w, &
+          cgs_w, cgsd_w, &
+          zerone_w, mppde_row_type, &
+          iter, nsurf, num_iter,flag_mppde,flag_switch )
+  else
+    allocate(x_petsc(ndim,n_particle),b_petsc(ndim,n_particle))
+    x_petsc = reshape(sol_mppde(1:ndim*n_particle),shape(x_petsc))
+    b_petsc = reshape(rhs_mppde(1:ndim*n_particle),shape(b_petsc))
+    skip_tol = 0.d0
+    if (mppde_switch) skip_tol = 1.d-1
+    call solve_particle_system(mppde_petsc,'mppde_',nst, &
+         numt(1:n_particle),kpart(:,1:n_particle),x_petsc,b_petsc,iter,num_iter, &
+         diag_scalar=mat_diag(1:n_particle),off_scalar=mat_coef(:,1:n_particle), &
+         active=mppde_row_type(1:n_particle)/=0,skip_tol=skip_tol,skipped=skipped)
+    if (iter /= 0) error stop 'MPPDE PETSc solve failed'
+    sol_mppde(1:ndim*n_particle) = reshape(x_petsc,[ndim*n_particle])
+    flag_switch = merge(1,0,skipped)
+    deallocate(x_petsc,b_petsc)
+  endif
   if (nst == 1) then
     open(unit=50, file='mppde_stats.csv', status='replace', action='write')
+    stats_open = .true.
     write(50, '(A)') 't_real,nst,flag_switch,num_iter'
   endif
 
@@ -257,5 +282,11 @@ subroutine assemble_mppde_particle(i,nst)
 
   return
 end subroutine assemble_mppde_particle
+
+subroutine finalize_mppde_solver()
+  if (stats_open) close(50)
+  stats_open = .false.
+  call destroy_particle_solver(mppde_petsc)
+end subroutine finalize_mppde_solver
 
 end module mod_sph_calc_ale_vel

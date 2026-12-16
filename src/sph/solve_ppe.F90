@@ -13,12 +13,13 @@ subroutine solve_ppe(nst)
   use mod_sph_output
   use matmul_module
   use lssph_kernels
+  use mod_petsc_solver, only: select_solver
 
   implicit none
 
   integer, intent(in) :: nst
   integer :: i, iter, flg_stop
-  character(len=16) :: ppe_sel
+  character(len=16), save :: ppe_sel = ""
 
   ! 時間外挿係数
   real(8), parameter :: theta_p = 1.d0
@@ -51,9 +52,8 @@ subroutine solve_ppe(nst)
   ! ======================================================
   ! 圧力Poisson方程式の求解
   ! ======================================================
-  ! 環境変数 PPE_SOLVER=own のとき自作BiCGSTAB+幾何的MG，それ以外はPETSc
-  call get_environment_variable('PPE_SOLVER', ppe_sel)
-  if (trim(ppe_sel) == 'own') then
+  if (ppe_sel == '') call select_solver('ppe_',ppe_sel)
+  if (ppe_sel == 'own') then
     call solve_poisson_own( &
         n_particle, n_particle, max_neighbor, &
         rhs_ppe, p, mat_coef, numt, kpart, &
@@ -63,7 +63,7 @@ subroutine solve_ppe(nst)
         n_particle, n_particle, max_neighbor, n_particle, &
         rhs_ppe, p, mat_coef, numt, kpart, &
         ppe_row_type, gid, iter, num_iter, nst)
-  end if
+  endif
 
   ! ======================================================
   ! 圧力の異常値（NaN）の検査

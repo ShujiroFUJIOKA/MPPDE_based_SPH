@@ -1,0 +1,425 @@
+
+! メインプログラム：初期化と時間積分
+! ---------------------------------------------------------------------
+! 非圧縮性流体解析（ISPH）
+!
+! 3次元
+! 2010年8月10日
+!
+! 作成：Prof. Asai（構造工学研究室）
+!
+! ---------------------------------------------------------------------
+!
+! 2次元・3次元拡張版
+! 拡張手法：Diff-Sum，GC，(O)PS，DS，3-step_frs，surface fit
+!
+! 2022年1月30日
+!
+! 拡張：Kumpei Tsuji（構造工学研究室）
+!
+! ---------------------------------------------------------------------
+
+module mod_simulation
+  use mpn_code
+  use glb_scr
+  use glb_ary
+  use glb_fio
+
+  use mod_sph_input, only: input0, input
+  use mod_sph_flopen, only: flopen, flclose
+  use mod_sph_output, only: make_vtk_binary, make_vtk_binary_glb
+  use mod_sph_mk_lint_list, only: mk_link_list
+  use mod_sph_search_by_ll, only: search_by_ll
+  use mod_sph_ct_define_karman, only: ct_define_karman
+  use mod_sph_ct_define_bstep, only: ct_define_bstep
+  use mod_sph_ct_define_cavity, only: ct_define_cavity
+  use mod_sph_measure_cavity, only: measure_cavity
+  use mod_sph_measure_karman, only: measure_karman
+  use mod_sph_measure_bstep, only: measure_bstep
+  use mod_sph_measure_TGV, only: measure_TGV
+  use mod_sph_calc_jacobi, only: calc_jacobian
+  use mod_sph_calc_ale_vel, only: calc_ale_vel, finalize_mppde_solver
+  use mod_sph_lim_ale_vel, only: lim_ale_vel
+  use mod_sph_predictor, only: predictor
+  use mod_sph_velocity_terms, only: calc_velocity_terms
+  use mod_sph_advection_terms, only: calc_advection_terms
+  use mod_sph_monitor, only: calc_monitor
+  use mod_sph_assemble_ppe, only: assemble_ppe
+  use mod_sph_solve_ppe, only: solve_ppe
+  use mod_sph_pressure_gradient, only: calc_pressure_gradient
+  use mod_sph_particle_position, only: update_particle_position
+  use mod_sph_corrector, only: corrector
+
+  use mod_sph_set_tau_vms, only: set_tau_vms
+  use mod_sph_assemble_vmsph, only: assemble_vmsph
+  use mod_sph_solve_vmsph, only: solve_vmsph, finalize_vmsph_solver
+
+  implicit none
+  private
+  public :: initialize_simulation, begin_step, advance_geometry, advance_velocity_terms
+  public :: advance_ale, advance_isph, advance_vmsph, advance_position
+  public :: output_step, write_timing, finalize_simulation
+
+  integer(8) :: ti, tf, tr
+  integer(8) :: t0, t1
+  integer :: u_timing
+  real(8) :: time_setup, time_jacobi, time_ale, time_flow, time_ppe, time_output
+  real(8) :: time_total, time_sum, time_other
+
+contains
+
+subroutine initialize_simulation()
+  integer :: i,nst
+  real(8) :: L_karman
+  call flopen
+  call input0
+
+  pi = dacos(-1.d0)
+
+  call system('rm -r ./output_vtk')
+  call system('mkdir ./output_vtk')
+  call system('rm -r ./cavity_csv')
+  call system('rm -r ./karman_csv')
+  call system('rm -r ./bstep_csv')
+  call system('rm -r ./TGV_csv')
+
+  if(CAVITY)then
+    call system('mkdir ./cavity_csv')
+  endif
+  if(KARMAN)then
+    call system('mkdir ./karman_csv')
+  endif
+  if(B_STEP)then
+    call system('mkdir ./bstep_csv')
+  endif
+  if(TGV)then
+    call system('mkdir ./TGV_csv')
+  endif
+
+  if(ndim.eq.3)then
+    write(*,*) "### 3-DIM ANALISIS START ###"
+    max_neighbor = 250
+    nsurf = 48
+  else
+    write(*,*) "### 2-DIM ANALISIS START ###"
+    max_neighbor = 40
+    nsurf = 13
+  endif
+
+  write(*,*)'number of neighboring particle = ',max_neighbor
+  write(*,*)'hh=',h_kernel,'nband=',max_neighbor,'nserf=',nsurf
+
+  read(rf2,*) n_particle_input
+  n_particle = n_particle_input
+
+  write(*,*)'number of particles: np = ',n_particle_input
+
+  call allocate_a
+  call input
+
+  ! 初期物理座標を計算座標と一致させる
+  xyz_phys(:,:) = xyz_comp(:,:)
+  vel_ale(:,:) = 0.d0
+
+  xyz_max(:) = -10e5
+  xyz_min(:) = 10e5
+
+  do i = 1, n_particle
+
+    if(xyz_comp(1,i) .gt. xyz_max(1)) xyz_max(1)=xyz_comp(1,i)
+    if(xyz_comp(1,i) .lt. xyz_min(1)) xyz_min(1)=xyz_comp(1,i)
+
+    if(xyz_comp(2,i) .gt. xyz_max(2)) xyz_max(2)=xyz_comp(2,i)
+    if(xyz_comp(2,i) .lt. xyz_min(2)) xyz_min(2)=xyz_comp(2,i)
+
+    if(ndim.eq.3)then
+      if(xyz_comp(3,i) .gt. xyz_max(3)) xyz_max(3)=xyz_comp(3,i)
+      if(xyz_comp(3,i) .lt. xyz_min(3)) xyz_min(3)=xyz_comp(3,i)
+    endif
+
+  enddo
+
+  xyz_max(1) = xyz_max(1) + 1.d0*dx
+  xyz_min(1) = xyz_min(1) - 1.d0*dx
+  xyz_max(2) = xyz_max(2) + 1.d0*dx
+  xyz_min(2) = xyz_min(2) - 1.d0*dx
+
+  if(ndim.eq.3)then
+    xyz_max(3) = xyz_max(3) + 1.d0*dx
+    xyz_min(3) = xyz_min(3) - 1.d0*dx
+  endif
+
+  write(*,*)'### Debug main: parameters'
+  write(*,*)'number of particles = ',n_particle
+  write(*,13)h_length,max_neighbor,nsurf
+13 format (' h_length =',f6.2,' , nband =',I4,' , nserf =',I3)
+
+  write(*,*)'xmax, xmin = ', xyz_max(1), ',', xyz_min(1)
+  write(*,*)'ymax, ymin = ', xyz_max(2), ',', xyz_min(2)
+
+  if(ndim.eq.3)then
+    write(*,*)'zmax, zmin = ', xyz_max(3), ',', xyz_min(3)
+    write(*,*)' '
+  endif
+
+  nst = 0
+  tm = 0.d0
+
+  call make_vtk_binary(nst)
+
+  ! ---------------------------------------------------------------
+  ! 時間計測変数の初期化
+  ! ---------------------------------------------------------------
+
+  time_setup  = 0.d0
+  time_jacobi = 0.d0
+  time_ale    = 0.d0
+  time_flow   = 0.d0
+  time_ppe    = 0.d0
+  time_output = 0.d0
+
+  ! ---------------------------------------------------------------
+  ! 時間計測ファイル
+  ! ---------------------------------------------------------------
+
+  open(newunit=u_timing, &
+       file='timing.dat', &
+       status='replace', &
+       action='write')
+
+  ! データと同じ固定幅で凡例を出力
+  write(u_timing,'(A8,9(1X,A16))') &
+    'step',       &
+    'time',       &
+    'total',      &
+    'setup',      &
+    'jacobi',     &
+    'ale',        &
+    'flow',       &
+    'ppe',        &
+    'output',     &
+    'other'
+
+  flush(u_timing)
+
+  call system_clock(count=ti, count_rate=tr)
+
+  ! ---------------------------------------------------------------
+  ! 初期設定時間の計測
+  ! ---------------------------------------------------------------
+
+  call system_clock(t0)
+
+  write(*,*)'subroutine mk_link_list start'
+  call mk_link_list
+  write(*,*)'subroutine mk_link_list end'
+
+  write(*,*)'subroutine search_by_ll start'
+  call search_by_ll(numt, kpart)
+  write(*,*)'subroutine search_by_ll end'
+
+  ! 初期座標変換
+  if(PCT)then
+
+    write(*,*)'subroutine define_coordinate_transformation start'
+
+    if(CAVITY)then
+      if(ndim.eq.2)then
+        call ct_define_cavity
+      endif
+
+    elseif(KARMAN)then
+      call ct_define_karman
+
+    elseif(B_STEP)then
+      call ct_define_bstep
+
+    endif
+
+    write(*,*)'subroutine define_coordinate_transformation end'
+
+  endif
+
+  xyz_ref(:,:) = xyz_phys(:,:)
+
+  if(KARMAN)then
+
+    if(pattern_karman.eq.1)then
+      L_karman = 40.d0*D_diameter
+    else
+      L_karman = 80.d0*D_diameter
+    endif
+
+    do i=1,n_particle
+      if(mpn(i).eq.MPN_FLUID)then
+        vel(1,i) = v_karman &
+                 + 0.1d0*v_karman &
+                 * dsin(2.d0*pi/L_karman*xyz_phys(2,i))
+      endif
+    enddo
+
+  endif
+
+  write(*,*)'subroutine initial_measure start'
+
+  if(CAVITY) call measure_cavity(0)
+  if(KARMAN) call measure_karman(0)
+  if(B_STEP) call measure_bstep(0)
+  if(TGV)    call measure_TGV(0)
+
+  write(*,*)'subroutine initial_measure end'
+
+  call make_vtk_binary_glb(0)
+
+  call system_clock(t1)
+  time_setup = time_setup + dble(t1-t0)/dble(tr)
+
+end subroutine initialize_simulation
+
+subroutine begin_step(nst)
+  integer, intent(in) :: nst
+  integer :: i
+  real(8) :: v_tmp
+  if(CAVITY)then
+
+    if(nst.le.1000)then
+      v_tmp = v_cavity*(1.d0-dcos(pi*dble(nst)*dt/(1000.d0*dt)))/2.d0
+    else
+      v_tmp = v_cavity
+    endif
+
+    do i=1,n_particle
+      if(xyz_comp(2,i).ge.100.d0-5.d-2*dx)then
+        vel(1,i) = v_tmp
+      endif
+    enddo
+
+  endif
+
+  write(*,*) "============================================"
+  write(*,10) nst
+10  format('  nst =',i7)
+
+  if(nst.ge.1) tm = tm+dt
+
+  write(*,*)"  time =",tm
+
+end subroutine begin_step
+
+subroutine advance_geometry(nst)
+  integer, intent(in) :: nst
+  call system_clock(t0)
+  if (frame_type == FRAME_ALE .or. nst == 1) call calc_jacobian(nst)
+  call system_clock(t1)
+  time_jacobi = time_jacobi + dble(t1-t0)/dble(tr)
+end subroutine advance_geometry
+
+subroutine advance_velocity_terms()
+  call system_clock(t0)
+  call calc_velocity_terms
+  call system_clock(t1)
+  time_flow = time_flow + dble(t1-t0)/dble(tr)
+end subroutine advance_velocity_terms
+
+subroutine advance_ale(nst)
+  integer, intent(in) :: nst
+  call system_clock(t0)
+  call calc_monitor(nst)
+  call calc_ale_vel(nst)
+  call lim_ale_vel
+  call system_clock(t1)
+  time_ale = time_ale + dble(t1-t0)/dble(tr)
+end subroutine advance_ale
+
+subroutine advance_isph(nst)
+  integer, intent(in) :: nst
+  call system_clock(t0)
+  call calc_advection_terms
+  call predictor(nst)
+  call system_clock(t1)
+  time_flow = time_flow + dble(t1-t0)/dble(tr)
+
+  call system_clock(t0)
+  call assemble_ppe(nst)
+  call solve_ppe(nst)
+  call system_clock(t1)
+  time_ppe = time_ppe + dble(t1-t0)/dble(tr)
+
+  call system_clock(t0)
+  call calc_pressure_gradient
+  call corrector(nst)
+  call system_clock(t1)
+  time_flow = time_flow + dble(t1-t0)/dble(tr)
+end subroutine advance_isph
+
+subroutine advance_vmsph(nst)
+  integer, intent(in) :: nst
+  call system_clock(t0)
+  call set_tau_vms
+  call assemble_vmsph(nst)
+  call solve_vmsph(nst)
+  call system_clock(t1)
+  time_flow = time_flow + dble(t1-t0)/dble(tr)
+end subroutine advance_vmsph
+
+subroutine advance_position()
+  call system_clock(t0)
+  call update_particle_position
+  call system_clock(t1)
+  time_flow = time_flow + dble(t1-t0)/dble(tr)
+end subroutine advance_position
+
+subroutine output_step(nst)
+  integer, intent(in) :: nst
+  if(mod(nst,output_interval).eq.0)then
+
+    call system_clock(t0)
+
+    if(CAVITY) call measure_cavity(nst)
+    if(KARMAN) call measure_karman(nst)
+    if(B_STEP) call measure_bstep(nst)
+    if(TGV)    call measure_TGV(nst)
+
+    call make_vtk_binary(nst)
+    call make_vtk_binary_glb(nst)
+
+    write(*,*)'end subroutine outpt'
+
+    call system_clock(t1)
+    time_output = time_output + dble(t1-t0)/dble(tr)
+
+  endif
+
+end subroutine output_step
+
+subroutine update_timing()
+  call system_clock(tf)
+  time_total = dble(tf-ti)/dble(tr)
+  time_sum = time_setup + time_jacobi + time_ale + time_flow + time_ppe + time_output
+  time_other = max(0.d0,time_total-time_sum)
+end subroutine update_timing
+
+subroutine write_timing(nst)
+  integer, intent(in) :: nst
+  call update_timing()
+  if (mod(nst,100) == 0) call write_timing_row(nst)
+end subroutine write_timing
+
+subroutine write_timing_row(nst)
+  integer, intent(in) :: nst
+  write(u_timing,'(I8,9(1X,ES16.8))') nst,tm,time_total,time_setup, &
+      time_jacobi,time_ale,time_flow,time_ppe,time_output,time_other
+  flush(u_timing)
+end subroutine write_timing_row
+
+subroutine finalize_simulation()
+  call update_timing()
+  write(u_timing,'(A)') '# ----------------------------------------------------------------'
+  call write_timing_row(nstep)
+  close(u_timing)
+  call flclose
+  call finalize_poisson_particle()
+  call finalize_mppde_solver()
+  call finalize_vmsph_solver()
+end subroutine finalize_simulation
+end module mod_simulation

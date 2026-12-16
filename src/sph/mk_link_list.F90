@@ -21,7 +21,7 @@ subroutine mk_link_list
   integer :: ic1,ic2,ic3
   real(8), save :: cell_width
 
-  cell_width = 3.d0 * dx
+  cell_width = 2.5d0*h_length
   nc1 = ceiling((xyz_max(1)-xyz_min(1))/cell_width)
   nc2 = ceiling((xyz_max(2)-xyz_min(2))/cell_width)
   if(ndim.eq.3)then

@@ -115,7 +115,8 @@ subroutine calc_jacobian_particle(i)
 
   call mat_det(ndim,jacobian_tmp,detJ_tmp)
   detJ(i) = detJ_tmp
-  jacobian(:,:,i) = jacobian_tmp
+  jacobian(:,:,i) = 0.d0
+  jacobian(1:ndim,1:ndim,i) = jacobian_tmp
 
 end subroutine calc_jacobian_particle
 

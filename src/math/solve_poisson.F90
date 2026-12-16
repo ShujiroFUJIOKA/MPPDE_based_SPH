@@ -8,8 +8,8 @@
 ! -ppe_use_shell_operator true
 ! -ppe_pc_rebuild_interval 0
 ! -ppe_pc_rebuild_iter_threshold 30
-! -ksp_type bcgs
-! -ksp_pc_side right
+! -ppe_ksp_type bcgs
+! -ppe_ksp_pc_side right
 ! -ppe_gamg_shift_rel 1.0e-3
 ! -ppe_verify_true_residual true（全Neumannの場合のみ）
 ! -ppe_timing_interval 100
@@ -29,6 +29,7 @@ module particle_ppe_reuse_state
 #include <petsc/finclude/petscksp.h>
   use petscksp
   use omp_lib
+  use mod_petsc_solver, only: configure_ksp, read_solver_controls, pc_needs_rebuild, solve_ksp_once
   implicit none
 
   integer, parameter, public :: NPRES_DIRICHLET = 0
@@ -76,7 +77,7 @@ module particle_ppe_reuse_state
   PetscInt, save :: n_global_petsc_saved = 0
   PetscInt, save :: istart_saved = 0
   PetscInt, save :: iend_saved = 0
-  PetscInt, save :: ncoo_saved = 0
+  PetscCount, save :: ncoo_saved = 0
   integer, save :: ncoo_local_saved = 0
 
   ! ----------------------------- 固定疎構造 -------------------------
@@ -166,30 +167,8 @@ contains
                               option_found, ierr)
     call check_petsc(ierr, 'PetscOptionsGetBool(-ppe_use_shell_operator)')
 
-    ! 前処理の再構成頻度 1 (ステップ数基準)
-    option_value = int(0,kind=kind(option_value))
-    call PetscOptionsGetInt(PETSC_NULL_OPTIONS, PETSC_NULL_CHARACTER, &
-                            '-ppe_pc_rebuild_interval', option_value, &
-                            option_found, ierr)
-    call check_petsc(ierr, 'PetscOptionsGetInt(-ppe_pc_rebuild_interval)')
-    pc_rebuild_interval = max(0,int(option_value))
-
-    ! 前処理の再構成頻度 2 (反復数基準)
-    option_value = int(30,kind=kind(option_value))  ! 既定値：30回を超える場合に再構築
-    call PetscOptionsGetInt(PETSC_NULL_OPTIONS, PETSC_NULL_CHARACTER, &
-                            '-ppe_pc_rebuild_iter_threshold', option_value, &
-                            option_found, ierr)
-    call check_petsc(ierr, &
-                      'PetscOptionsGetInt(-ppe_pc_rebuild_iter_threshold)')
-    pc_iteration_threshold = max(0,int(option_value))
-
-    ! 計算時間の表示頻度
-    option_value = int(100,kind=kind(option_value))  ! 既定値：100ステップごと
-    call PetscOptionsGetInt(PETSC_NULL_OPTIONS, PETSC_NULL_CHARACTER, &
-                            '-ppe_timing_interval', option_value, &
-                            option_found, ierr)
-    call check_petsc(ierr, 'PetscOptionsGetInt(-ppe_timing_interval)')
-    timing_print_interval = max(0,int(option_value))
+    call read_solver_controls('ppe_',pc_rebuild_interval,pc_iteration_threshold, &
+                              timing_print_interval,0)
 
     ! GAMG前処理行列専用の相対シフト．
     gamg_shift_rel_ppe = 1.0d-3
@@ -204,12 +183,6 @@ contains
     call PetscOptionsGetBool(PETSC_NULL_OPTIONS, PETSC_NULL_CHARACTER, &
                              '-ppe_verify_true_residual', verify_true_residual_ppe, option_found, ierr)
     call check_petsc(ierr, 'PetscOptionsGetBool(-ppe_verify_true_residual)')
-
-    ! 再試行できるようKSPを正常復帰させ，利用者の設定を保存する．
-    error_on_failure_ppe = PETSC_FALSE
-    call PetscOptionsGetBool(PETSC_NULL_OPTIONS, PETSC_NULL_CHARACTER, &
-                             '-ksp_error_if_not_converged', error_on_failure_ppe, option_found, ierr)
-    call check_petsc(ierr, 'PetscOptionsGetBool(-ksp_error_if_not_converged)')
 
     if (use_shell .and. nproc_saved /= 1) then
       if (rank_saved == 0) then
@@ -292,6 +265,8 @@ contains
     call MatSetType(P_aij, MATAIJ, ierr)
     call check_petsc(ierr, 'MatSetType(P_aij,MATAIJ)')
 
+    call MatSetOptionsPrefix(P_aij, 'ppe_', ierr)
+    call check_petsc(ierr, 'MatSetOptionsPrefix(P_aij)')
     call MatSetFromOptions(P_aij, ierr)
     call check_petsc(ierr, 'MatSetFromOptions(P_aij)')
 
@@ -420,32 +395,10 @@ contains
       call check_petsc(ierr, 'KSPSetOperators(P_aij,P_aij)')
     end if
 
-    ! 非対称PPEの既定反復法はBiCGSTAB．実行時オプションで変更可能．
-    call KSPSetType(ksp_ppe, KSPBCGS, ierr)
-    call check_petsc(ierr, 'KSPSetType(KSPBCGS)')
-
-    ! 右前処理では既定のBCGS残差ノルムは非前処理残差となる．実行時に変更可能．
-    call KSPSetPCSide(ksp_ppe, PC_RIGHT, ierr)
-    call check_petsc(ierr, 'KSPSetPCSide(PC_RIGHT)')
-
-    call KSPGetPC(ksp_ppe, pc_ppe, ierr)
-    call check_petsc(ierr, 'KSPGetPC')
-
-    call PCSetType(pc_ppe, PCJACOBI, ierr)
-    call check_petsc(ierr, 'PCSetType(PCJACOBI)')
-
-    ! 相対残差の収束条件を既定で10^(-10)に設定
     default_rtol = 1.0d-10
-    call KSPSetTolerances(ksp_ppe, default_rtol, PETSC_DEFAULT_REAL, &
-                          PETSC_DEFAULT_REAL, PETSC_DEFAULT_INTEGER, ierr)
-    call check_petsc(ierr, 'KSPSetTolerances')
-
-    ! 前ステップの解を初期値として利用
-    call KSPSetInitialGuessNonzero(ksp_ppe, PETSC_TRUE, ierr)
-    call check_petsc(ierr, 'KSPSetInitialGuessNonzero')
-
-    call KSPSetFromOptions(ksp_ppe, ierr)
-    call check_petsc(ierr, 'KSPSetFromOptions')
+    call configure_ksp(ksp_ppe,'ppe_',KSPBCGS,PCJACOBI,default_rtol,error_on_failure_ppe)
+    call KSPGetPC(ksp_ppe,pc_ppe,ierr)
+    call check_petsc(ierr,'KSPGetPC')
 
     ! 実行時オプション適用後に実際の前処理種別を取得する．
     call PCGetType(pc_ppe, pc_type_name, ierr)
@@ -457,10 +410,6 @@ contains
       call PCSetUseAmat(pc_ppe, PETSC_FALSE, ierr)
       call check_petsc(ierr, 'PCSetUseAmat(FALSE)')
     end if
-
-    ! 収束理由を確認し，前処理を再構築して一度再試行するため，KSPの異常終了を無効化する．実行時設定の読み込み後に設定する．
-    call KSPSetErrorIfNotConverged(ksp_ppe, PETSC_FALSE, ierr)
-    call check_petsc(ierr, 'KSPSetErrorIfNotConverged(FALSE)')
 
     last_pc_build_nst = 0
     previous_iterations = 0
@@ -900,21 +849,8 @@ contains
     integer, intent(in) :: nst
     logical, intent(in) :: gauge_changed
 
-    should_rebuild_pc = .false.
-
-    if (nst == 1) should_rebuild_pc = .true.
-    if (force_rebuild_next) should_rebuild_pc = .true.
-    if (gauge_changed) should_rebuild_pc = .true.
-
-    if (pc_rebuild_interval > 0 .and. last_pc_build_nst > 0) then
-      if (nst-last_pc_build_nst >= pc_rebuild_interval) &
-        should_rebuild_pc = .true.
-    end if
-
-    if (pc_iteration_threshold > 0 .and. previous_iterations > 0) then
-      if (previous_iterations > pc_iteration_threshold) &
-        should_rebuild_pc = .true.
-    end if
+    should_rebuild_pc = pc_needs_rebuild(nst,last_pc_build_nst,previous_iterations, &
+        pc_rebuild_interval,pc_iteration_threshold,force_rebuild_next.or.gauge_changed)
   end function should_rebuild_pc
 
   subroutine reset_shell_timing()
@@ -1384,10 +1320,7 @@ subroutine solve_poisson_particle(nnp, nnp_ref, nband, n_global_particle, &
   call reset_shell_timing()
 
   t0 = omp_get_wtime()
-  call KSPSolve(ksp_ppe, rhs_ppe, x_ppe, ierr)
-  call check_petsc(ierr, 'KSPSolve')
-  call KSPGetConvergedReason(ksp_ppe, reason, ierr)
-  call check_petsc(ierr, 'KSPGetConvergedReason')
+  call solve_ksp_once(ksp_ppe,rhs_ppe,x_ppe,reason,its)
   call verify_ppe_solution(reason, accepted, true_norm, true_limit, projected_rhs_norm)
   time_solve = omp_get_wtime()-t0
 
@@ -1417,10 +1350,7 @@ subroutine solve_poisson_particle(nnp, nnp_ref, nband, n_global_particle, &
     rebuild_pc = .true.
 
     t0 = omp_get_wtime()
-    call KSPSolve(ksp_ppe, rhs_ppe, x_ppe, ierr)
-    call check_petsc(ierr, 'KSPSolve(retry)')
-    call KSPGetConvergedReason(ksp_ppe, reason, ierr)
-    call check_petsc(ierr, 'KSPGetConvergedReason(retry)')
+    call solve_ksp_once(ksp_ppe,rhs_ppe,x_ppe,reason,its)
     call verify_ppe_solution(reason, accepted, true_norm, true_limit, projected_rhs_norm)
     time_solve = time_solve + omp_get_wtime()-t0
   end if

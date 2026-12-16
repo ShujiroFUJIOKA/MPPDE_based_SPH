@@ -447,6 +447,7 @@ subroutine bicg_solv( eps, mloop, iter, nnp, nnp_ref, hii, b, &
     else
       err = resid
     end if
+    if(loop.eq.1) write(*,*) 'loop is',loop-1, 'error',err
 
 ! *** 収束判定  **************
     if (err .lt. eps) then
